@@ -31,7 +31,7 @@ jobs:
 
       - name: Install Android SDK
         run: |
-          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Generate debug signing key
         run: |
@@ -56,4 +56,3 @@ jobs:
           name: Gifty-Android-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
