@@ -1,0 +1,259 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and gifting preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "User email address (PII, owner-only)." },
+        "photoUrl": { "type": "string", "description": "Profile avatar URL." },
+        "preferredCurrency": { "type": "string", "enum": ["USD", "EUR", "GBP", "INR", "CAD", "AUD"] },
+        "defaultBudgetMin": { "type": "number", "description": "Default minimum gift budget." },
+        "defaultBudgetMax": { "type": "number", "description": "Default maximum gift budget." },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "notificationsEnabled": { "type": "boolean", "description": "Reminder notifications preference." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "preferredCurrency", "themeMode", "notificationsEnabled", "createdAt", "updatedAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "A saved gift idea or product in the user's wishlist.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "merchant": { "type": "string" },
+        "priceLabel": { "type": "string" },
+        "priceValue": { "type": "number" },
+        "currency": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "purchaseUrl": { "type": "string" },
+        "availability": { "type": "string" },
+        "category": { "type": "string" },
+        "occasion": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "priceSource": { "type": "string", "enum": ["LIVE_API", "AI_ESTIMATE"] },
+        "notes": { "type": "string" },
+        "rating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "merchant", "priceLabel", "priceValue", "currency", "purchaseUrl", "availability", "category", "priceSource", "createdAt", "updatedAt"]
+    },
+    "ComparisonItem": {
+      "title": "ComparisonItem",
+      "description": "Pinned gift candidate for side-by-side product comparison.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "merchant": { "type": "string" },
+        "priceLabel": { "type": "string" },
+        "priceValue": { "type": "number" },
+        "currency": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "purchaseUrl": { "type": "string" },
+        "availability": { "type": "string" },
+        "category": { "type": "string" },
+        "matchReason": { "type": "string" },
+        "priceSource": { "type": "string", "enum": ["LIVE_API", "AI_ESTIMATE"] },
+        "rating": { "type": "number" },
+        "personalizable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "merchant", "priceLabel", "priceValue", "currency", "purchaseUrl", "availability", "category", "priceSource", "createdAt"]
+    },
+    "SearchHistoryEntry": {
+      "title": "SearchHistoryEntry",
+      "description": "Past natural-language or voice gift discovery search.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "query": { "type": "string" },
+        "occasion": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "budgetLabel": { "type": "string" },
+        "mode": { "type": "string", "enum": ["TEXT", "VOICE", "LAST_MINUTE"] },
+        "resultCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "query", "mode", "resultCount", "createdAt"]
+    },
+    "GiftReminder": {
+      "title": "GiftReminder",
+      "description": "Upcoming gifting occasion reminder with optional local alert.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "occasion": { "type": "string" },
+        "dateEpochMillis": { "type": "integer" },
+        "budget": { "type": "number" },
+        "currency": { "type": "string" },
+        "notes": { "type": "string" },
+        "notifyDaysBefore": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "recipientName", "occasion", "dateEpochMillis", "notifyDaysBefore", "completed", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User-scoped in-app notification record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string", "enum": ["REMINDER", "GROUP", "DISCOVERY", "SYSTEM"] },
+        "read": { "type": "boolean" },
+        "relatedId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "type", "read", "createdAt"]
+    },
+    "GiftBox": {
+      "title": "GiftBox",
+      "description": "Custom curated gift box built in Gift Builder with wrapping and AI card note.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "occasion": { "type": "string" },
+        "wrapStyle": { "type": "string" },
+        "ribbonColor": { "type": "string" },
+        "cardMessage": { "type": "string" },
+        "messageTone": { "type": "string" },
+        "itemTitles": { "type": "string" },
+        "totalEstimatedPrice": { "type": "number" },
+        "currency": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "recipientName", "occasion", "wrapStyle", "ribbonColor", "cardMessage", "messageTone", "totalEstimatedPrice", "currency", "createdAt", "updatedAt"]
+    },
+    "RecipientProfile": {
+      "title": "RecipientProfile",
+      "description": "Saved gift recipient preferences for AI personalization.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "relationship": { "type": "string" },
+        "interests": { "type": "string" },
+        "avoids": { "type": "string" },
+        "budgetMin": { "type": "number" },
+        "budgetMax": { "type": "number" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "relationship", "interests", "budgetMin", "budgetMax", "createdAt", "updatedAt"]
+    },
+    "GroupGift": {
+      "title": "GroupGift",
+      "description": "Shared multi-user group gifting campaign.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array", "description": "Bounded list (max 20) of participating user UIDs." },
+        "title": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "occasion": { "type": "string" },
+        "giftTitle": { "type": "string" },
+        "giftUrl": { "type": "string" },
+        "targetAmount": { "type": "number" },
+        "collectedAmount": { "type": "number" },
+        "currency": { "type": "string" },
+        "eventDateMillis": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "funded", "purchased"] },
+        "shareCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "memberUids", "title", "recipientName", "occasion", "giftTitle", "targetAmount", "collectedAmount", "currency", "status", "shareCode", "createdAt", "updatedAt"]
+    },
+    "GroupContribution": {
+      "title": "GroupContribution",
+      "description": "Individual contribution entry inside a group gift.",
+      "type": "object",
+      "properties": {
+        "contributorUid": { "type": "string" },
+        "contributorName": { "type": "string" },
+        "groupOwnerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "amount": { "type": "number" },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["contributorUid", "contributorName", "groupOwnerId", "memberUids", "amount", "createdAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "User-scoped interaction analytics record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventName": { "type": "string" },
+        "screenName": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventName", "screenName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and preferences."
+    },
+    "/users/{userId}/wishlist/{itemId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "User's saved gift wishlist."
+    },
+    "/users/{userId}/comparisons/{compId}": {
+      "schema": { "$ref": "#/entities/ComparisonItem" },
+      "description": "Pinned gift candidates for side-by-side comparison."
+    },
+    "/users/{userId}/searches/{searchId}": {
+      "schema": { "$ref": "#/entities/SearchHistoryEntry" },
+      "description": "User's gift search history."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/GiftReminder" },
+      "description": "User's gifting reminders."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User's in-app notifications."
+    },
+    "/users/{userId}/giftBoxes/{boxId}": {
+      "schema": { "$ref": "#/entities/GiftBox" },
+      "description": "User's bespoke gift builder boxes."
+    },
+    "/users/{userId}/recipients/{recipientId}": {
+      "schema": { "$ref": "#/entities/RecipientProfile" },
+      "description": "Saved recipient personalization profiles."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/GroupGift" },
+      "description": "Multi-user group gifting campaigns."
+    },
+    "/groups/{groupId}/contributions/{contribId}": {
+      "schema": { "$ref": "#/entities/GroupContribution" },
+      "description": "Denormalized contributions under a group gifting campaign."
+    },
+    "/analytics/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "User-scoped analytics events."
+    }
+  }
+}

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">GIFTY</string>
+    <string name="app_tagline">DESCRIBE. CHECK. BUY.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_stores">Stores</string>
+    <string name="nav_builder">Builder</string>
+    <string name="nav_plan">Plan</string>
+    <string name="nav_profile">Profile</string>
+    <string name="stock_confirmation_notice">Live in-store stock requires confirmation. Call or check directly with the shop before visiting.</string>
+    <string name="retail_api_notice">Retailer live-price API key not set. Displaying AI-curated ideas with live retailer search links.</string>
+    <string name="voice_search_prompt">Describe who you are shopping for, the occasion, and budget</string>
+    <string name="voice_not_available">Voice search is unavailable on this device.</string>
+    <string name="notification_channel_name">Gift Reminders</string>
+    <string name="notification_channel_desc">Alerts for upcoming birthdays, anniversaries, and group gifts.</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "GIFTY",
+  "description": "AI-powered gift discovery, live shopping comparison, nearby gift stores, reminders, and group gifting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

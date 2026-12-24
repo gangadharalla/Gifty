@@ -1,0 +1,436 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPastOrNowTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data) || data[key] == null || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        isOptionalString(data, 'email', 160) &&
+        isOptionalString(data, 'photoUrl', 500) &&
+        data.preferredCurrency in ['USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD'] &&
+        isOptionalNumber(data, 'defaultBudgetMin', 0, 1000000) &&
+        isOptionalNumber(data, 'defaultBudgetMax', 0, 1000000) &&
+        data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
+        data.notificationsEnabled is bool &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidWishlistItem(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        isOptionalString(data, 'description', 1000) &&
+        data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 120 &&
+        data.priceLabel is string && data.priceLabel.size() >= 1 && data.priceLabel.size() <= 60 &&
+        data.priceValue is number && data.priceValue >= 0 && data.priceValue <= 1000000 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        isOptionalString(data, 'imageUrl', 600) &&
+        data.purchaseUrl is string && data.purchaseUrl.size() <= 800 &&
+        data.availability is string && data.availability.size() <= 120 &&
+        data.category is string && data.category.size() <= 80 &&
+        isOptionalString(data, 'occasion', 80) &&
+        isOptionalString(data, 'recipientName', 100) &&
+        data.priceSource in ['LIVE_API', 'AI_ESTIMATE'] &&
+        isOptionalString(data, 'notes', 500) &&
+        isOptionalNumber(data, 'rating', 0, 5) &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidComparisonItem(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 120 &&
+        data.priceLabel is string && data.priceLabel.size() >= 1 && data.priceLabel.size() <= 60 &&
+        data.priceValue is number && data.priceValue >= 0 && data.priceValue <= 1000000 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        isOptionalString(data, 'imageUrl', 600) &&
+        data.purchaseUrl is string && data.purchaseUrl.size() <= 800 &&
+        data.availability is string && data.availability.size() <= 120 &&
+        data.category is string && data.category.size() <= 80 &&
+        isOptionalString(data, 'matchReason', 400) &&
+        data.priceSource in ['LIVE_API', 'AI_ESTIMATE'] &&
+        isOptionalNumber(data, 'rating', 0, 5) &&
+        (!('personalizable' in data) || data.personalizable is bool) &&
+        isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function isValidSearchHistoryEntry(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.query is string && data.query.size() >= 1 && data.query.size() <= 300 &&
+        isOptionalString(data, 'occasion', 80) &&
+        isOptionalString(data, 'recipientName', 100) &&
+        isOptionalString(data, 'budgetLabel', 60) &&
+        data.mode in ['TEXT', 'VOICE', 'LAST_MINUTE'] &&
+        data.resultCount is int && data.resultCount >= 0 && data.resultCount <= 200 &&
+        isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function isValidGiftReminder(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 100 &&
+        data.occasion is string && data.occasion.size() >= 1 && data.occasion.size() <= 80 &&
+        data.dateEpochMillis is int && data.dateEpochMillis > 0 &&
+        isOptionalNumber(data, 'budget', 0, 1000000) &&
+        isOptionalString(data, 'currency', 10) &&
+        isOptionalString(data, 'notes', 500) &&
+        data.notifyDaysBefore is int && data.notifyDaysBefore >= 0 && data.notifyDaysBefore <= 90 &&
+        data.completed is bool &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidAppNotification(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+        data.type in ['REMINDER', 'GROUP', 'DISCOVERY', 'SYSTEM'] &&
+        data.read is bool &&
+        isOptionalString(data, 'relatedId', 128) &&
+        isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function isValidGiftBox(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.recipientName is string && data.recipientName.size() <= 100 &&
+        data.occasion is string && data.occasion.size() <= 80 &&
+        data.wrapStyle is string && data.wrapStyle.size() <= 80 &&
+        data.ribbonColor is string && data.ribbonColor.size() <= 40 &&
+        data.cardMessage is string && data.cardMessage.size() <= 1000 &&
+        data.messageTone is string && data.messageTone.size() <= 40 &&
+        isOptionalString(data, 'itemTitles', 1000) &&
+        data.totalEstimatedPrice is number && data.totalEstimatedPrice >= 0 && data.totalEstimatedPrice <= 1000000 &&
+        data.currency is string && data.currency.size() <= 10 &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidRecipientProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 60 &&
+        data.interests is string && data.interests.size() <= 400 &&
+        isOptionalString(data, 'avoids', 300) &&
+        data.budgetMin is number && data.budgetMin >= 0 && data.budgetMin <= 1000000 &&
+        data.budgetMax is number && data.budgetMax >= 0 && data.budgetMax <= 1000000 &&
+        isOptionalString(data, 'note', 400) &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidGroupGift(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128 &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+        data.memberUids[0] is string &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 100 &&
+        data.occasion is string && data.occasion.size() >= 1 && data.occasion.size() <= 80 &&
+        data.giftTitle is string && data.giftTitle.size() >= 1 && data.giftTitle.size() <= 180 &&
+        isOptionalString(data, 'giftUrl', 800) &&
+        data.targetAmount is number && data.targetAmount > 0 && data.targetAmount <= 1000000 &&
+        data.collectedAmount is number && data.collectedAmount >= 0 && data.collectedAmount <= 1000000 &&
+        data.currency is string && data.currency.size() <= 10 &&
+        (!('eventDateMillis' in data) || data.eventDateMillis == null || (data.eventDateMillis is int && data.eventDateMillis >= 0)) &&
+        data.status in ['active', 'funded', 'purchased'] &&
+        data.shareCode is string && data.shareCode.size() >= 4 && data.shareCode.size() <= 24 &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidGroupContribution(data) {
+      return data.contributorUid is string && data.contributorUid.size() <= 128 &&
+        data.contributorName is string && data.contributorName.size() >= 1 && data.contributorName.size() <= 100 &&
+        data.groupOwnerId is string && data.groupOwnerId.size() <= 128 &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+        data.memberUids[0] is string &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000 &&
+        isOptionalString(data, 'message', 300) &&
+        isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function isValidAnalyticsEvent(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 80 &&
+        data.screenName is string && data.screenName.size() >= 1 && data.screenName.size() <= 80 &&
+        isOptionalString(data, 'detail', 240) &&
+        isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    // --- User Profile (PII strictly owner-only) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'preferredCurrency', 'themeMode', 'notificationsEnabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'preferredCurrency', 'defaultBudgetMin', 'defaultBudgetMax', 'themeMode', 'notificationsEnabled', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'preferredCurrency', 'defaultBudgetMin', 'defaultBudgetMax', 'themeMode', 'notificationsEnabled', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Wishlist ---
+      match /wishlist/{itemId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(itemId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(itemId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'title', 'merchant', 'priceLabel', 'priceValue', 'currency', 'purchaseUrl', 'availability', 'category', 'priceSource', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'description', 'merchant', 'priceLabel', 'priceValue', 'currency', 'imageUrl', 'purchaseUrl', 'availability', 'category', 'occasion', 'recipientName', 'priceSource', 'notes', 'rating', 'createdAt', 'updatedAt']) &&
+          isValidWishlistItem(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(itemId) &&
+          isValidWishlistItem(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'recipientName', 'occasion', 'priceLabel', 'priceValue', 'availability', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // --- Product Comparison ---
+      match /comparisons/{compId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(compId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(compId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'title', 'merchant', 'priceLabel', 'priceValue', 'currency', 'purchaseUrl', 'availability', 'category', 'priceSource', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'merchant', 'priceLabel', 'priceValue', 'currency', 'imageUrl', 'purchaseUrl', 'availability', 'category', 'matchReason', 'priceSource', 'rating', 'personalizable', 'createdAt']) &&
+          isValidComparisonItem(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(compId);
+      }
+
+      // --- Search History ---
+      match /searches/{searchId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(searchId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(searchId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'query', 'mode', 'resultCount', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'query', 'occasion', 'recipientName', 'budgetLabel', 'mode', 'resultCount', 'createdAt']) &&
+          isValidSearchHistoryEntry(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(searchId);
+      }
+
+      // --- Gift Reminders ---
+      match /reminders/{reminderId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(reminderId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(reminderId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'title', 'recipientName', 'occasion', 'dateEpochMillis', 'notifyDaysBefore', 'completed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'recipientName', 'occasion', 'dateEpochMillis', 'budget', 'currency', 'notes', 'notifyDaysBefore', 'completed', 'createdAt', 'updatedAt']) &&
+          isValidGiftReminder(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(reminderId) &&
+          isValidGiftReminder(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'recipientName', 'occasion', 'dateEpochMillis', 'budget', 'currency', 'notes', 'notifyDaysBefore', 'completed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+
+      // --- In-App Notifications ---
+      match /notifications/{notifId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(notifId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(notifId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'title', 'body', 'type', 'read', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'body', 'type', 'read', 'relatedId', 'createdAt']) &&
+          isValidAppNotification(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(notifId) &&
+          isValidAppNotification(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+        allow delete: if isOwner(userId) && isValidId(notifId);
+      }
+
+      // --- Gift Builder Boxes ---
+      match /giftBoxes/{boxId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(boxId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(boxId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'name', 'recipientName', 'occasion', 'wrapStyle', 'ribbonColor', 'cardMessage', 'messageTone', 'totalEstimatedPrice', 'currency', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'recipientName', 'occasion', 'wrapStyle', 'ribbonColor', 'cardMessage', 'messageTone', 'itemTitles', 'totalEstimatedPrice', 'currency', 'createdAt', 'updatedAt']) &&
+          isValidGiftBox(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(boxId) &&
+          isValidGiftBox(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'recipientName', 'occasion', 'wrapStyle', 'ribbonColor', 'cardMessage', 'messageTone', 'itemTitles', 'totalEstimatedPrice', 'currency', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(boxId);
+      }
+
+      // --- Recipient Profiles ---
+      match /recipients/{recipientId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(recipientId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(recipientId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'name', 'relationship', 'interests', 'budgetMin', 'budgetMax', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'relationship', 'interests', 'avoids', 'budgetMin', 'budgetMax', 'note', 'createdAt', 'updatedAt']) &&
+          isValidRecipientProfile(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(recipientId) &&
+          isValidRecipientProfile(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'relationship', 'interests', 'avoids', 'budgetMin', 'budgetMax', 'note', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(recipientId);
+      }
+    }
+
+    // --- Group Gifting (Top-level shared collection with membership isolation) ---
+    match /groups/{groupId} {
+      allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+      allow get: if isSignedIn() && isValidId(groupId) && (request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() &&
+        isValidId(groupId) &&
+        incoming().ownerId == request.auth.uid &&
+        (request.auth.uid in incoming().memberUids) &&
+        incoming().collectedAmount == 0 &&
+        incoming().status == 'active' &&
+        incoming().keys().hasAll(['ownerId', 'memberUids', 'title', 'recipientName', 'occasion', 'giftTitle', 'targetAmount', 'collectedAmount', 'currency', 'status', 'shareCode', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'memberUids', 'title', 'recipientName', 'occasion', 'giftTitle', 'giftUrl', 'targetAmount', 'collectedAmount', 'currency', 'eventDateMillis', 'status', 'shareCode', 'createdAt', 'updatedAt']) &&
+        isValidGroupGift(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(groupId) &&
+        existing().status != 'purchased' &&
+        isValidGroupGift(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().shareCode == existing().shareCode &&
+        (
+          // Action 1: Member contributes (increments collectedAmount, may transition active->funded)
+          ((request.auth.uid in existing().memberUids) &&
+            incoming().collectedAmount > existing().collectedAmount &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['collectedAmount', 'status', 'updatedAt'])) ||
+          // Action 2: Owner updates details or marks purchased
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'recipientName', 'occasion', 'giftTitle', 'giftUrl', 'targetAmount', 'eventDateMillis', 'status', 'memberUids', 'updatedAt']))
+        );
+
+      allow delete: if isSignedIn() && isValidId(groupId) && existing().ownerId == request.auth.uid;
+
+      // Contributions subcollection with denormalized memberUids (no parent get on list)
+      match /contributions/{contribId} {
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(contribId) && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+          isValidId(contribId) &&
+          isValidGroupContribution(incoming()) &&
+          incoming().contributorUid == request.auth.uid &&
+          (request.auth.uid in incoming().memberUids) &&
+          incoming().keys().hasAll(['contributorUid', 'contributorName', 'groupOwnerId', 'memberUids', 'amount', 'createdAt']) &&
+          incoming().keys().hasOnly(['contributorUid', 'contributorName', 'groupOwnerId', 'memberUids', 'amount', 'message', 'createdAt']) &&
+          exists(/databases/$(database)/documents/groups/$(groupId)) &&
+          (request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(contribId) && (existing().contributorUid == request.auth.uid || existing().groupOwnerId == request.auth.uid);
+      }
+    }
+
+    // --- User-Scoped Analytics Events ---
+    match /analytics/{eventId} {
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(eventId) && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(eventId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'eventName', 'screenName', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'eventName', 'screenName', 'detail', 'createdAt']) &&
+        isValidAnalyticsEvent(incoming());
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(eventId) && existing().userId == request.auth.uid;
+    }
+  }
+}
