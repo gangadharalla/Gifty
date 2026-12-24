@@ -61,6 +61,7 @@ import com.example.data.attemptAutoSignIn
 import com.example.data.onGoogleSignInClicked
 import com.example.ui.components.GiftyWordmark
 import com.example.ui.components.StatusBanner
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private data class OnboardingSlide(
@@ -80,6 +81,7 @@ fun AuthScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
 
     val slides = remember {
         listOf(
@@ -106,7 +108,7 @@ fun AuthScreen(
     val pagerState = rememberPagerState(pageCount = { slides.size })
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+        autoSignInJob = attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = onAuthSuccess,
@@ -264,6 +266,8 @@ fun AuthScreen(
 
                 Button(
                     onClick = {
+                        autoSignInJob?.cancel()
+                        autoSignInJob = null
                         errorMessage = null
                         isLoading = true
                         onGoogleSignInClicked(
@@ -278,8 +282,9 @@ fun AuthScreen(
                                 errorMessage = msg
                             },
                             scope = scope,
-                            onAuthCancelled = {
+                            onAuthCancelled = { hint ->
                                 isLoading = false
+                                errorMessage = hint
                             }
                         )
                     },
