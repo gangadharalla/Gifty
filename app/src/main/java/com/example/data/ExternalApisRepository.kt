@@ -145,7 +145,8 @@ class ExternalApisRepository {
             val encoded = URLEncoder.encode(placeQuery.trim(), "UTF-8")
             val req = Request.Builder()
                 .url("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=$encoded")
-                .header("User-Agent", "GIFTY-Android-App/1.0")
+                .header("User-Agent", "GIFTY-Android-App/1.0 (com.aistudio.gifty.kmpzqx)")
+                .header("Accept", "application/json")
                 .get()
                 .build()
             client.newCall(req).execute().use { resp ->
@@ -165,68 +166,241 @@ class ExternalApisRepository {
     }
 
     /**
-     * Queries genuine physical gift shops, florists, bookstores, boutiques, craft stores, and jewelers
-     * using OpenStreetMap Overpass API — zero API key required.
+     * Queries genuine physical gift shops, florists, bookstores, boutiques, craft stores, and jewelers.
+     * Uses Google Places API (New) when GOOGLE_PLACES_API_KEY is configured, otherwise queries
+     * multiple OpenStreetMap Overpass mirrors with automatic failover and a Nominatim fallback.
      */
     suspend fun fetchNearbyGiftStores(
         latitude: Double,
         longitude: Double,
         radiusMeters: Int = 5000,
     ): List<NearbyStore> = withContext(Dispatchers.IO) {
+        val placesKey = BuildConfig.GOOGLE_PLACES_API_KEY
+        if (placesKey.isNotBlank()) {
+            try {
+                val googleStores = fetchFromGooglePlaces(latitude, longitude, radiusMeters, placesKey)
+                if (googleStores.isNotEmpty()) return@withContext googleStores
+            } catch (_: Exception) {
+                // Fall through to OpenStreetMap mirrors
+            }
+        }
+
+        val overpassMirrors = listOf(
+            "https://overpass-api.de/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter",
+            "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+        )
         val overpassQuery = """
-            [out:json][timeout:20];
-            (
-              node["shop"~"gift|florist|books|jewelry|boutique|craft|stationery|department_store|chocolate|candle|cosmetics|perfumery|toys|art"](around:$radiusMeters,$latitude,$longitude);
-              way["shop"~"gift|florist|books|jewelry|boutique|craft|stationery|department_store|chocolate|candle|cosmetics|perfumery|toys|art"](around:$radiusMeters,$latitude,$longitude);
-            );
+            [out:json][timeout:15];
+            nwr["shop"~"gift|florist|books|jewelry|boutique|craft|stationery|department_store|chocolate|candle|cosmetics|perfumery|toys|art"](around:$radiusMeters,$latitude,$longitude);
             out center 30;
         """.trimIndent()
 
+        var lastError: String? = null
+        for (mirrorUrl in overpassMirrors) {
+            try {
+                val req = Request.Builder()
+                    .url(mirrorUrl)
+                    .header("User-Agent", "GIFTY-Android-App/1.0 (com.aistudio.gifty.kmpzqx)")
+                    .header("Accept", "application/json")
+                    .post(overpassQuery.toRequestBody("text/plain".toMediaType()))
+                    .build()
+
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        lastError = "HTTP ${resp.code}"
+                        return@use
+                    }
+                    val body = resp.body?.string().orEmpty()
+                    val parsed = parseOverpassStores(body, latitude, longitude)
+                    return@withContext parsed
+                }
+            } catch (e: Exception) {
+                lastError = e.localizedMessage ?: e.javaClass.simpleName
+            }
+        }
+
+        // Fallback to OpenStreetMap Nominatim bounded POI search if all Overpass mirrors are down.
+        val nominatimStores = fetchFromNominatimFallback(latitude, longitude, radiusMeters)
+        if (nominatimStores.isNotEmpty()) return@withContext nominatimStores
+
+        throw IllegalStateException(
+            "Store discovery mirrors are temporarily unavailable (${lastError ?: "network error"}). Please try again shortly."
+        )
+    }
+
+    private fun fetchFromGooglePlaces(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Int,
+        apiKey: String,
+    ): List<NearbyStore> {
+        val payload = JSONObject().apply {
+            put(
+                "includedTypes",
+                JSONArray(listOf("gift_shop", "florist", "book_store", "jewelry_store", "home_goods_store", "clothing_store"))
+            )
+            put("maxResultCount", 20)
+            put(
+                "locationRestriction",
+                JSONObject().put(
+                    "circle",
+                    JSONObject()
+                        .put("center", JSONObject().put("latitude", latitude).put("longitude", longitude))
+                        .put("radius", radiusMeters.coerceIn(500, 50000).toDouble())
+                )
+            )
+        }
         val req = Request.Builder()
-            .url("https://overpass-api.de/api/interpreter")
-            .header("User-Agent", "GIFTY-Android-App/1.0")
-            .post(overpassQuery.toRequestBody("text/plain".toMediaType()))
+            .url("https://places.googleapis.com/v1/places:searchNearby")
+            .header("X-Goog-Api-Key", apiKey)
+            .header(
+                "X-Goog-FieldMask",
+                "places.id,places.displayName,places.formattedAddress,places.location,places.primaryTypeDisplayName,places.rating,places.userRatingCount,places.regularOpeningHours.weekdayDescriptions,places.nationalPhoneNumber,places.websiteUri"
+            )
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
-                throw IllegalStateException("Store discovery service returned HTTP ${resp.code}.")
+                throw IllegalStateException("Google Places API returned HTTP ${resp.code}.")
             }
             val json = JSONObject(resp.body?.string().orEmpty())
-            val elements = json.optJSONArray("elements") ?: JSONArray()
+            val places = json.optJSONArray("places") ?: JSONArray()
             val stores = mutableListOf<NearbyStore>()
-            for (i in 0 until elements.length()) {
-                val el = elements.getJSONObject(i)
-                val tags = el.optJSONObject("tags") ?: continue
-                val name = tags.optString("name").ifBlank { continue }
-                val lat = if (el.has("lat")) el.getDouble("lat") else el.optJSONObject("center")?.optDouble("lat") ?: continue
-                val lon = if (el.has("lon")) el.getDouble("lon") else el.optJSONObject("center")?.optDouble("lon") ?: continue
-                val rawShop = tags.optString("shop", "gift")
-                val category = rawShop.replace('_', ' ').replaceFirstChar { it.uppercase() }
-                val street = listOfNotNull(
-                    tags.optString("addr:housenumber").takeIf { it.isNotBlank() },
-                    tags.optString("addr:street").takeIf { it.isNotBlank() },
-                ).joinToString(" ")
-                val city = tags.optString("addr:city")
-                val address = listOf(street, city).filter { it.isNotBlank() }.joinToString(", ")
-                    .ifBlank { "%.4f, %.4f".format(lat, lon) }
-                val distKm = haversineKm(latitude, longitude, lat, lon)
+            for (i in 0 until places.length()) {
+                val p = places.getJSONObject(i)
+                val name = p.optJSONObject("displayName")?.optString("text").orEmpty()
+                if (name.isBlank()) continue
+                val loc = p.optJSONObject("location") ?: continue
+                val lat = loc.optDouble("latitude", Double.NaN)
+                val lon = loc.optDouble("longitude", Double.NaN)
+                if (lat.isNaN() || lon.isNaN()) continue
+                val category = p.optJSONObject("primaryTypeDisplayName")?.optString("text")
+                    ?.takeIf { it.isNotBlank() } ?: "Gift Shop"
+                val hours = p.optJSONObject("regularOpeningHours")
+                    ?.optJSONArray("weekdayDescriptions")
+                    ?.optString(0)
+                    .orEmpty()
                 stores += NearbyStore(
-                    id = "${el.optString("type")}_${el.optLong("id")}",
+                    id = "gp_${p.optString("id", i.toString())}",
                     name = name,
                     category = category,
-                    address = address,
+                    address = p.optString("formattedAddress", "%.4f, %.4f".format(lat, lon)),
                     latitude = lat,
                     longitude = lon,
-                    distanceKm = distKm,
-                    openingHours = tags.optString("opening_hours"),
-                    phone = tags.optString("phone").ifBlank { tags.optString("contact:phone") },
-                    website = tags.optString("website").ifBlank { tags.optString("contact:website") },
-                    source = "OpenStreetMap",
+                    distanceKm = haversineKm(latitude, longitude, lat, lon),
+                    openingHours = hours,
+                    phone = p.optString("nationalPhoneNumber"),
+                    website = p.optString("websiteUri"),
+                    source = "Google Places",
+                    rating = p.optDouble("rating", 0.0).coerceIn(0.0, 5.0),
+                    userRatingCount = p.optInt("userRatingCount", 0).coerceAtLeast(0),
                 )
             }
-            stores.sortedBy { it.distanceKm }
+            return stores.sortedBy { it.distanceKm }
         }
+    }
+
+    private fun parseOverpassStores(
+        body: String,
+        originLat: Double,
+        originLon: Double,
+    ): List<NearbyStore> {
+        val json = JSONObject(body)
+        val elements = json.optJSONArray("elements") ?: JSONArray()
+        val stores = mutableListOf<NearbyStore>()
+        for (i in 0 until elements.length()) {
+            val el = elements.getJSONObject(i)
+            val tags = el.optJSONObject("tags") ?: continue
+            val name = tags.optString("name").ifBlank { continue }
+            val lat = if (el.has("lat")) el.getDouble("lat") else el.optJSONObject("center")?.optDouble("lat") ?: continue
+            val lon = if (el.has("lon")) el.getDouble("lon") else el.optJSONObject("center")?.optDouble("lon") ?: continue
+            val rawShop = tags.optString("shop", "gift")
+            val category = rawShop.replace('_', ' ').replaceFirstChar { it.uppercase() }
+            val street = listOfNotNull(
+                tags.optString("addr:housenumber").takeIf { it.isNotBlank() },
+                tags.optString("addr:street").takeIf { it.isNotBlank() },
+            ).joinToString(" ")
+            val city = tags.optString("addr:city")
+            val address = listOf(street, city).filter { it.isNotBlank() }.joinToString(", ")
+                .ifBlank { "%.4f, %.4f".format(lat, lon) }
+            stores += NearbyStore(
+                id = "${el.optString("type")}_${el.optLong("id")}",
+                name = name,
+                category = category,
+                address = address,
+                latitude = lat,
+                longitude = lon,
+                distanceKm = haversineKm(originLat, originLon, lat, lon),
+                openingHours = tags.optString("opening_hours"),
+                phone = tags.optString("phone").ifBlank { tags.optString("contact:phone") },
+                website = tags.optString("website").ifBlank { tags.optString("contact:website") },
+                source = "OpenStreetMap",
+            )
+        }
+        return stores.sortedBy { it.distanceKm }
+    }
+
+    private fun fetchFromNominatimFallback(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Int,
+    ): List<NearbyStore> {
+        val latDelta = radiusMeters / 111_320.0
+        val cosLat = cos(Math.toRadians(latitude)).coerceAtLeast(0.1)
+        val lonDelta = radiusMeters / (111_320.0 * cosLat)
+        val left = longitude - lonDelta
+        val right = longitude + lonDelta
+        val top = latitude + latDelta
+        val bottom = latitude - latDelta
+
+        val seen = linkedMapOf<String, NearbyStore>()
+        val queries = listOf("gift shop" to "Gift", "florist" to "Florist", "bookshop" to "Books")
+        for ((term, category) in queries) {
+            try {
+                val encoded = URLEncoder.encode(term, "UTF-8")
+                val url = "https://nominatim.openstreetmap.org/search?format=json&limit=10" +
+                    "&bounded=1&viewbox=$left,$top,$right,$bottom&q=$encoded"
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "GIFTY-Android-App/1.0 (com.aistudio.gifty.kmpzqx)")
+                    .header("Accept", "application/json")
+                    .get()
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val arr = JSONArray(resp.body?.string().orEmpty())
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val placeId = obj.optString("place_id", "${term}_$i")
+                        val lat = obj.optString("lat").toDoubleOrNull() ?: continue
+                        val lon = obj.optString("lon").toDoubleOrNull() ?: continue
+                        val displayName = obj.optString("display_name")
+                        val name = obj.optString("name").ifBlank { displayName.substringBefore(",").trim() }
+                        if (name.isBlank()) continue
+                        val address = displayName.split(",").drop(1).take(3).joinToString(",") { it.trim() }
+                            .ifBlank { "%.4f, %.4f".format(lat, lon) }
+                        seen.putIfAbsent(
+                            "nom_$placeId",
+                            NearbyStore(
+                                id = "nom_$placeId",
+                                name = name,
+                                category = category,
+                                address = address,
+                                latitude = lat,
+                                longitude = lon,
+                                distanceKm = haversineKm(latitude, longitude, lat, lon),
+                                source = "OpenStreetMap",
+                            )
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                // Try next query term
+            }
+        }
+        return seen.values.sortedBy { it.distanceKm }
     }
 
     private fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,8 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,34 +50,51 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.GiftBox
 import com.example.data.UiState
 import com.example.data.WishlistItem
 import com.example.data.formatMoney
+import com.example.ui.components.AnimatedGiftBoxPreview
 import com.example.ui.components.EmptyStatePanel
+import com.example.ui.components.ProcessStepHeader
+import com.example.ui.components.RichGradientButton
 import com.example.ui.components.StatusBanner
 import com.example.ui.components.shareText
 
-private val WRAP_STYLES = listOf("Blush Linen", "Botanical Sage", "Warm Kraft", "Soft Lavender", "Ivory Silk")
+private val WRAP_SWATCHES = listOf(
+    "Blush Linen" to Color(0xFFE7B8C3),
+    "Botanical Sage" to Color(0xFF8EB09B),
+    "Warm Kraft" to Color(0xFFCFA981),
+    "Soft Lavender" to Color(0xFFC4B3DC),
+    "Ivory Silk" to Color(0xFFEFE4D8),
+    "Midnight Navy" to Color(0xFF33476E),
+    "Emerald Velvet" to Color(0xFF2D6551),
+    "Terracotta Clay" to Color(0xFFBA6D58),
+)
+
 private val RIBBON_SWATCHES = listOf(
     "Berry Plum" to Color(0xFF6D2E46),
     "Coral Rose" to Color(0xFFC86472),
     "Sage Green" to Color(0xFF4C6F5C),
     "Champagne" to Color(0xFFC79A5A),
     "Ivory Pearl" to Color(0xFFEDE2DC),
+    "Midnight Blue" to Color(0xFF22335C),
 )
+
 private val NOTE_TONES = listOf("Heartfelt", "Funny", "Romantic", "Poetic", "Short & Sweet", "Formal")
+
+private fun wrapColorFor(name: String): Color =
+    WRAP_SWATCHES.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second ?: Color(0xFFE7B8C3)
+
+private fun ribbonColorFor(name: String): Color =
+    RIBBON_SWATCHES.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second ?: Color(0xFF6D2E46)
 
 @Composable
 fun BuilderScreen(
@@ -102,18 +118,30 @@ fun BuilderScreen(
     var boxName by remember { mutableStateOf("") }
     var recipient by remember { mutableStateOf(prefillRecipient) }
     var occasion by remember { mutableStateOf(prefillOccasion.ifBlank { "Birthday" }) }
-    var selectedWrap by remember { mutableStateOf(WRAP_STYLES.first()) }
-    var selectedRibbon by remember { mutableStateOf(RIBBON_SWATCHES.first().first) }
+    var selectedWrap by remember { mutableStateOf(WRAP_SWATCHES.first().first) }
+    var selectedRibbon by remember { mutableStateOf(RIBBON_SWATCHES[3].first) }
     var selectedTone by remember { mutableStateOf(NOTE_TONES.first()) }
     var customItems by remember { mutableStateOf(prefillItemTitle) }
     var estimatedPriceText by remember { mutableStateOf("65") }
     var cardNote by remember { mutableStateOf("") }
+    var isLidOpen by remember { mutableStateOf(false) }
+
+    val parsedItems = remember(customItems) {
+        customItems.split(",").map { it.trim() }.filter { it.isNotBlank() }
+    }
+
+    val activeProcessStep = when {
+        parsedItems.isEmpty() -> 0
+        cardNote.isBlank() -> 1
+        else -> 2
+    }
 
     LaunchedEffect(prefillItemTitle, prefillRecipient, prefillOccasion) {
         if (prefillItemTitle.isNotBlank()) {
             customItems = if (customItems.isBlank()) prefillItemTitle else "$customItems, $prefillItemTitle"
             if (prefillRecipient.isNotBlank()) recipient = prefillRecipient
             if (prefillOccasion.isNotBlank()) occasion = prefillOccasion
+            isLidOpen = true
             onClearPrefill()
         }
     }
@@ -130,42 +158,35 @@ fun BuilderScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Gift Box Builder", style = MaterialTheme.typography.headlineMedium)
-                Text("Curate wrapping, items & an AI-crafted card message.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Pick items, preview your animated box & craft a personal card note.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                ProcessStepHeader(
+                    steps = listOf("Items", "Wrap & Bow", "Card Note"),
+                    activeStep = activeProcessStep
+                )
             }
         }
 
-        // Visual Header Card
+        // Interactive Animated 3D Gift Box Preview showing selected color, ribbon & items!
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(140.dp)
-                    .clip(RoundedCornerShape(24.dp))
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_gift_builder_1798031281156),
-                    contentDescription = "Bespoke gift box",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Brush.horizontalGradient(listOf(Color(0xD0341A24), Color.Transparent)))
-                )
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(18.dp),
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(selectedWrap, style = MaterialTheme.typography.titleLarge, color = Color.White)
-                    Text("$selectedRibbon ribbon · $occasion", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f))
-                }
-            }
+            AnimatedGiftBoxPreview(
+                wrapName = selectedWrap,
+                boxBaseColor = wrapColorFor(selectedWrap),
+                ribbonName = selectedRibbon,
+                ribbonColor = ribbonColorFor(selectedRibbon),
+                occasion = occasion.ifBlank { "Special Gift" },
+                items = parsedItems,
+                isLidOpen = isLidOpen,
+                onToggleLid = { isLidOpen = !isLidOpen }
+            )
         }
 
-        // Box Details Form
+        // Wrap Color & Ribbon Swatches
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -173,6 +194,84 @@ fun BuilderScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("1. Box Wrap Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        WRAP_SWATCHES.forEach { (label, color) ->
+                            val active = selectedWrap == label
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable {
+                                    selectedWrap = label
+                                    isLidOpen = false
+                                }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            width = if (active) 2.5.dp else 1.dp,
+                                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = CircleShape
+                                        )
+                                        .padding(5.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = label.substringBefore(" "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+
+                    Text("2. Ribbon & Bow Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RIBBON_SWATCHES.forEach { (label, color) ->
+                            val active = selectedRibbon == label
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable {
+                                    selectedRibbon = label
+                                    isLidOpen = false
+                                }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            width = if (active) 2.5.dp else 1.dp,
+                                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = CircleShape
+                                        )
+                                        .padding(5.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = label.substringBefore(" "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = boxName,
                         onValueChange = { boxName = it },
@@ -201,63 +300,38 @@ fun BuilderScreen(
                         )
                     }
 
-                    Text("Wrap Style", style = MaterialTheme.typography.labelLarge)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        WRAP_STYLES.forEach { wrap ->
-                            FilterChip(
-                                selected = selectedWrap == wrap,
-                                onClick = { selectedWrap = wrap },
-                                label = { Text(wrap) }
-                            )
-                        }
-                    }
-
-                    Text("Ribbon Color", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RIBBON_SWATCHES.forEach { (label, color) ->
-                            val active = selectedRibbon == label
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .border(
-                                        width = if (active) 2.5.dp else 1.dp,
-                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                        shape = CircleShape
-                                    )
-                                    .clickable { selectedRibbon = label }
-                                    .padding(6.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                            )
-                        }
-                    }
-
                     OutlinedTextField(
                         value = customItems,
-                        onValueChange = { customItems = it },
-                        label = { Text("Included items") },
+                        onValueChange = {
+                            customItems = it
+                            if (it.isNotBlank() && !isLidOpen) isLidOpen = true
+                        },
+                        label = { Text("Items packed inside (comma separated)") },
                         placeholder = { Text("Ceramic mug, spiced chai candle, linen card") },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().testTag("builder_items_input")
                     )
 
                     if (wishlist.isNotEmpty()) {
-                        Text("Quick-add from Wishlist", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Tap to pack from Wishlist", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            wishlist.take(8).forEach { w ->
+                            wishlist.take(10).forEach { w ->
+                                val alreadyIn = parsedItems.any { it.equals(w.title, ignoreCase = true) }
                                 FilterChip(
-                                    selected = false,
+                                    selected = alreadyIn,
                                     onClick = {
-                                        customItems = if (customItems.isBlank()) w.title else "$customItems, ${w.title}"
+                                        val updated = if (alreadyIn) {
+                                            parsedItems.filterNot { it.equals(w.title, ignoreCase = true) }
+                                        } else {
+                                            parsedItems + w.title
+                                        }
+                                        customItems = updated.joinToString(", ")
+                                        isLidOpen = true
                                     },
-                                    label = { Text("+ ${w.title.take(22)}") }
+                                    label = { Text((if (alreadyIn) "✓ " else "+ ") + w.title.take(22)) }
                                 )
                             }
                         }
@@ -285,7 +359,7 @@ fun BuilderScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("AI Gift Message Generator", style = MaterialTheme.typography.titleMedium)
+                        Text("3. AI Gift Message Generator", style = MaterialTheme.typography.titleMedium)
                     }
 
                     Row(
@@ -313,7 +387,7 @@ fun BuilderScreen(
                         value = cardNote,
                         onValueChange = { cardNote = it },
                         label = { Text("Card message") },
-                        placeholder = { Text("Tap Generate to stream a personalized note…") },
+                        placeholder = { Text("Tap Generate Note to write a heartfelt message…") },
                         minLines = 3,
                         maxLines = 6,
                         shape = RoundedCornerShape(14.dp),
@@ -362,15 +436,14 @@ fun BuilderScreen(
         }
 
         item {
-            Button(
+            RichGradientButton(
                 onClick = {
                     val price = estimatedPriceText.toDoubleOrNull() ?: 0.0
                     val name = boxName.ifBlank { "${recipient.ifBlank { "Special" }} $occasion Box" }
                     onSaveBox(name, recipient, occasion, selectedWrap, selectedRibbon, cardNote, selectedTone, customItems, price)
                     boxName = ""
                 },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("save_gift_box_button")
+                modifier = Modifier.fillMaxWidth().testTag("save_gift_box_button")
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -378,7 +451,7 @@ fun BuilderScreen(
             }
         }
 
-        // Saved Boxes List
+        // Saved Boxes List with color-matched mini gift box badge & tap-to-preview
         item {
             Spacer(Modifier.height(4.dp))
             Text("Saved Gift Boxes (${savedBoxes.size})", style = MaterialTheme.typography.titleMedium)
@@ -388,21 +461,49 @@ fun BuilderScreen(
                 EmptyStatePanel(
                     icon = Icons.Filled.CardGiftcard,
                     title = "No saved gift boxes yet",
-                    subtitle = "Design a custom hamper above and save it for easy gifting."
+                    subtitle = "Design a custom hamper above and save it to preview anytime."
                 )
             }
         } else {
             items(savedBoxes, key = { it.id }) { box ->
+                val bColor = wrapColorFor(box.wrapStyle)
+                val rColor = ribbonColorFor(box.ribbonColor)
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            selectedWrap = box.wrapStyle
+                            selectedRibbon = box.ribbonColor
+                            recipient = box.recipientName
+                            occasion = box.occasion
+                            customItems = box.itemTitles
+                            cardNote = box.cardMessage
+                            isLidOpen = true
+                            onNotify("Loaded \"${box.name}\" into preview")
+                        }
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Mini color-matched box swatch
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(bColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(modifier = Modifier.width(8.dp).fillMaxSize().background(rColor))
+                                Box(modifier = Modifier.fillMaxWidth().height(8.dp).background(rColor))
+                            }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(box.name, style = MaterialTheme.typography.titleSmall)
+                                Text(box.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     "${box.wrapStyle} · ${box.ribbonColor} · ${formatMoney(box.totalEstimatedPrice, box.currency)}",
                                     style = MaterialTheme.typography.bodySmall,
@@ -414,7 +515,7 @@ fun BuilderScreen(
                             }
                         }
                         if (box.itemTitles.isNotBlank()) {
-                            Text("Items: ${box.itemTitles}", style = MaterialTheme.typography.bodySmall)
+                            Text("Packed: ${box.itemTitles}", style = MaterialTheme.typography.bodySmall)
                         }
                         if (box.cardMessage.isNotBlank()) {
                             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)) {

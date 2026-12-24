@@ -5,6 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -75,6 +83,7 @@ import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.PlanScreen
 import com.example.ui.screens.ProductDetailSheet
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.SplashIntro
 import com.example.ui.screens.StoresScreen
 import com.example.ui.theme.GiftyTheme
 import com.example.viewmodel.GiftyViewModel
@@ -118,7 +127,10 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> systemDark
             }
 
-            GiftyTheme(darkTheme = darkTheme) {
+            GiftyTheme(
+                darkTheme = darkTheme,
+                colorPalette = prefs.colorPalette
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -138,6 +150,8 @@ private fun GiftyRoot(
     prefs: LocalPrefs,
     prefsManager: PreferencesManager,
 ) {
+    val scope = rememberCoroutineScope()
+    var showSplash by remember { mutableStateOf(true) }
     var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -148,16 +162,32 @@ private fun GiftyRoot(
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-    } else {
-        key(user.uid) {
-            AuthenticatedGiftyApp(
-                user = user,
-                prefs = prefs,
-                prefsManager = prefsManager,
-            )
+    Crossfade(
+        targetState = showSplash,
+        animationSpec = tween(durationMillis = 500),
+        label = "splash_crossfade"
+    ) { splashing ->
+        if (splashing) {
+            SplashIntro(onFinished = { showSplash = false })
+        } else {
+            val user = currentUser
+            if (user == null) {
+                AuthScreen(
+                    rememberSession = prefs.rememberSession,
+                    onRememberSessionChange = { keep ->
+                        scope.launch { prefsManager.setRememberSession(keep) }
+                    },
+                    onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+                )
+            } else {
+                key(user.uid) {
+                    AuthenticatedGiftyApp(
+                        user = user,
+                        prefs = prefs,
+                        prefsManager = prefsManager,
+                    )
+                }
+            }
         }
     }
 }
@@ -313,139 +343,157 @@ private fun AuthenticatedGiftyApp(
                     contentAlignment = Alignment.TopCenter
                 ) {
                     val contentModifier = Modifier.widthIn(max = 840.dp)
-                    when (activeTab) {
-                        0 -> DiscoverScreen(
-                            currency = prefs.preferredCurrency,
-                            discoveryState = discoveryState,
-                            liveShoppingState = liveShoppingState,
-                            isProductApiConfigured = viewModel.isProductApiConfigured,
-                            recipients = recipients,
-                            wishlist = wishlist,
-                            comparisons = comparisons,
-                            searchHistory = searchHistory,
-                            unreadNotificationCount = unreadCount,
-                            onSearch = { q, occ, rec, min, max, lastMin, mode ->
-                                viewModel.searchGifts(q, occ, rec, min, max, prefs.preferredCurrency, lastMin, mode)
-                            },
-                            onOpenCandidate = { viewModel.selectCandidate(it) },
-                            onSaveWishlist = { viewModel.addToWishlist(it) },
-                            onAddCompare = { viewModel.addToComparison(it) },
-                            onOpenNotifications = {
-                                profileInitialTab = 2
-                                activeTab = 4
-                            },
-                            onOpenNearbyStores = { activeTab = 1 },
-                            onNotifyMessage = { viewModel.emitFeedback(it) },
-                            modifier = contentModifier
-                        )
+                    AnimatedContent(
+                        targetState = activeTab,
+                        transitionSpec = {
+                            val dir = if (targetState > initialState) 1 else -1
+                            (fadeIn(tween(240)) + slideInHorizontally(tween(260)) { width -> dir * (width / 10) })
+                                .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { width -> -dir * (width / 14) })
+                        },
+                        label = "nav_tab_transition"
+                    ) { tabIndex ->
+                        when (tabIndex) {
+                            0 -> DiscoverScreen(
+                                currency = prefs.preferredCurrency,
+                                discoveryState = discoveryState,
+                                liveShoppingState = liveShoppingState,
+                                isProductApiConfigured = viewModel.isProductApiConfigured,
+                                recipients = recipients,
+                                wishlist = wishlist,
+                                comparisons = comparisons,
+                                searchHistory = searchHistory,
+                                unreadNotificationCount = unreadCount,
+                                onSearch = { q, occ, rec, min, max, lastMin, mode ->
+                                    viewModel.searchGifts(q, occ, rec, min, max, prefs.preferredCurrency, lastMin, mode)
+                                },
+                                onOpenCandidate = { viewModel.selectCandidate(it) },
+                                onSaveWishlist = { viewModel.addToWishlist(it) },
+                                onAddCompare = { viewModel.addToComparison(it) },
+                                onOpenNotifications = {
+                                    profileInitialTab = 2
+                                    activeTab = 4
+                                },
+                                onOpenNearbyStores = { activeTab = 1 },
+                                onNotifyMessage = { viewModel.emitFeedback(it) },
+                                modifier = contentModifier
+                            )
 
-                        1 -> StoresScreen(
-                            storesState = storesState,
-                            currentGeo = currentGeo,
-                            isPlacesApiConfigured = viewModel.isPlacesApiConfigured,
-                            onLoadByCoords = { lat, lon, label, radius ->
-                                viewModel.loadNearbyStoresByCoords(lat, lon, label, radius)
-                            },
-                            onSearchCity = { city, radius ->
-                                viewModel.searchStoresByCity(city, radius)
-                            },
-                            onNotify = { viewModel.emitFeedback(it) },
-                            modifier = contentModifier
-                        )
+                            1 -> StoresScreen(
+                                storesState = storesState,
+                                currentGeo = currentGeo,
+                                isPlacesApiConfigured = viewModel.isPlacesApiConfigured,
+                                onLoadByCoords = { lat, lon, label, radius ->
+                                    viewModel.loadNearbyStoresByCoords(lat, lon, label, radius)
+                                },
+                                onSearchCity = { city, radius ->
+                                    viewModel.searchStoresByCity(city, radius)
+                                },
+                                onNotify = { viewModel.emitFeedback(it) },
+                                modifier = contentModifier
+                            )
 
-                        2 -> BuilderScreen(
-                            currency = prefs.preferredCurrency,
-                            prefillItemTitle = builderPrefillTitle,
-                            prefillRecipient = builderPrefillRecipient,
-                            prefillOccasion = builderPrefillOccasion,
-                            wishlist = wishlist,
-                            savedBoxes = giftBoxes,
-                            cardMessageState = cardMessageState,
-                            onGenerateNote = { rec, occ, tone, gift ->
-                                viewModel.generateCardNote(rec, occ, tone, gift)
-                            },
-                            onClearPrefill = {
-                                builderPrefillTitle = ""
-                                builderPrefillRecipient = ""
-                                builderPrefillOccasion = ""
-                            },
-                            onSaveBox = { name, rec, occ, wrap, ribbon, note, tone, items, total ->
-                                viewModel.saveGiftBox(name, rec, occ, wrap, ribbon, note, tone, items, total, prefs.preferredCurrency)
-                            },
-                            onDeleteBox = { viewModel.deleteGiftBox(it) },
-                            onNotify = { viewModel.emitFeedback(it) },
-                            modifier = contentModifier
-                        )
+                            2 -> BuilderScreen(
+                                currency = prefs.preferredCurrency,
+                                prefillItemTitle = builderPrefillTitle,
+                                prefillRecipient = builderPrefillRecipient,
+                                prefillOccasion = builderPrefillOccasion,
+                                wishlist = wishlist,
+                                savedBoxes = giftBoxes,
+                                cardMessageState = cardMessageState,
+                                onGenerateNote = { rec, occ, tone, gift ->
+                                    viewModel.generateCardNote(rec, occ, tone, gift)
+                                },
+                                onClearPrefill = {
+                                    builderPrefillTitle = ""
+                                    builderPrefillRecipient = ""
+                                    builderPrefillOccasion = ""
+                                },
+                                onSaveBox = { name, rec, occ, wrap, ribbon, note, tone, items, total ->
+                                    viewModel.saveGiftBox(name, rec, occ, wrap, ribbon, note, tone, items, total, prefs.preferredCurrency)
+                                },
+                                onDeleteBox = { viewModel.deleteGiftBox(it) },
+                                onNotify = { viewModel.emitFeedback(it) },
+                                modifier = contentModifier
+                            )
 
-                        3 -> PlanScreen(
-                            currency = prefs.preferredCurrency,
-                            reminders = reminders,
-                            groups = groups,
-                            recipients = recipients,
-                            selectedGroupContributions = groupContributions,
-                            prefillGroupGiftTitle = groupPrefillTitle,
-                            prefillGroupUrl = groupPrefillUrl,
-                            onClearGroupPrefill = {
-                                groupPrefillTitle = ""
-                                groupPrefillUrl = ""
-                            },
-                            onSaveReminder = { title, rec, occ, dateMillis, budget, notes, notifyDays, onSaved ->
-                                viewModel.saveReminder(title, rec, occ, dateMillis, budget, prefs.preferredCurrency, notes, notifyDays, onSaved)
-                            },
-                            onToggleReminder = { id, done -> viewModel.toggleReminder(id, done) },
-                            onDeleteReminder = { viewModel.deleteReminder(it) },
-                            onCreateGroup = { title, rec, occ, giftTitle, giftUrl, target, dateMillis ->
-                                viewModel.createGroupGift(title, rec, occ, giftTitle, giftUrl, target, prefs.preferredCurrency, dateMillis)
-                            },
-                            onContributeGroup = { g, amt, msg -> viewModel.contributeToGroup(g, amt, msg) },
-                            onMarkGroupPurchased = { viewModel.markGroupPurchased(it) },
-                            onDeleteGroup = { viewModel.deleteGroup(it) },
-                            onLoadContributions = { viewModel.observeContributions(it) },
-                            onSaveRecipient = { n, rel, int, av, min, max, note ->
-                                viewModel.saveRecipient(n, rel, int, av, min, max, note)
-                            },
-                            onDeleteRecipient = { viewModel.deleteRecipient(it) },
-                            onNotify = { viewModel.emitFeedback(it) },
-                            modifier = contentModifier
-                        )
+                            3 -> PlanScreen(
+                                currency = prefs.preferredCurrency,
+                                reminders = reminders,
+                                groups = groups,
+                                recipients = recipients,
+                                selectedGroupContributions = groupContributions,
+                                prefillGroupGiftTitle = groupPrefillTitle,
+                                prefillGroupUrl = groupPrefillUrl,
+                                onClearGroupPrefill = {
+                                    groupPrefillTitle = ""
+                                    groupPrefillUrl = ""
+                                },
+                                onSaveReminder = { title, rec, occ, dateMillis, budget, notes, notifyDays, onSaved ->
+                                    viewModel.saveReminder(title, rec, occ, dateMillis, budget, prefs.preferredCurrency, notes, notifyDays, onSaved)
+                                },
+                                onToggleReminder = { id, done -> viewModel.toggleReminder(id, done) },
+                                onDeleteReminder = { viewModel.deleteReminder(it) },
+                                onCreateGroup = { title, rec, occ, giftTitle, giftUrl, target, dateMillis ->
+                                    viewModel.createGroupGift(title, rec, occ, giftTitle, giftUrl, target, prefs.preferredCurrency, dateMillis)
+                                },
+                                onContributeGroup = { g, amt, msg -> viewModel.contributeToGroup(g, amt, msg) },
+                                onMarkGroupPurchased = { viewModel.markGroupPurchased(it) },
+                                onDeleteGroup = { viewModel.deleteGroup(it) },
+                                onLoadContributions = { viewModel.observeContributions(it) },
+                                onSaveRecipient = { n, rel, int, av, min, max, note ->
+                                    viewModel.saveRecipient(n, rel, int, av, min, max, note)
+                                },
+                                onDeleteRecipient = { viewModel.deleteRecipient(it) },
+                                onNotify = { viewModel.emitFeedback(it) },
+                                modifier = contentModifier
+                            )
 
-                        4 -> ProfileScreen(
-                            displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Gifty Member",
-                            email = user.email,
-                            photoUrl = user.photoUrl?.toString(),
-                            themeMode = prefs.themeMode,
-                            currency = prefs.preferredCurrency,
-                            notificationsEnabled = prefs.notificationsEnabled,
-                            initialTab = profileInitialTab,
-                            wishlist = wishlist,
-                            comparisons = comparisons,
-                            searchHistory = searchHistory,
-                            notifications = notifications,
-                            analytics = analytics,
-                            isProductApiConfigured = viewModel.isProductApiConfigured,
-                            isPlacesApiConfigured = viewModel.isPlacesApiConfigured,
-                            onRemoveWishlist = { viewModel.removeWishlistItem(it) },
-                            onRemoveComparison = { viewModel.removeComparison(it) },
-                            onDeleteSearch = { viewModel.deleteSearchEntry(it) },
-                            onMarkNotificationRead = { viewModel.markNotificationRead(it) },
-                            onMarkAllRead = { viewModel.markAllNotificationsRead(it) },
-                            onChangeTheme = { mode ->
-                                scope.launch { prefsManager.setThemeMode(mode) }
-                                viewModel.syncPreferencesToProfile(prefs.preferredCurrency, mode.name, prefs.notificationsEnabled, 25.0, 100.0)
-                            },
-                            onChangeCurrency = { curr ->
-                                scope.launch { prefsManager.setCurrency(curr) }
-                                viewModel.syncPreferencesToProfile(curr, prefs.themeMode.name, prefs.notificationsEnabled, 25.0, 100.0)
-                            },
-                            onChangeNotifications = { enabled ->
-                                scope.launch { prefsManager.setNotificationsEnabled(enabled) }
-                                viewModel.syncPreferencesToProfile(prefs.preferredCurrency, prefs.themeMode.name, enabled, 25.0, 100.0)
-                            },
-                            onSignOut = {
-                                performSignOut(credentialManager, scope)
-                            },
-                            modifier = contentModifier
-                        )
+                            4 -> ProfileScreen(
+                                displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Gifty Member",
+                                email = user.email,
+                                photoUrl = user.photoUrl?.toString(),
+                                themeMode = prefs.themeMode,
+                                colorPalette = prefs.colorPalette,
+                                currency = prefs.preferredCurrency,
+                                notificationsEnabled = prefs.notificationsEnabled,
+                                rememberSession = prefs.rememberSession,
+                                initialTab = profileInitialTab,
+                                wishlist = wishlist,
+                                comparisons = comparisons,
+                                searchHistory = searchHistory,
+                                notifications = notifications,
+                                analytics = analytics,
+                                isProductApiConfigured = viewModel.isProductApiConfigured,
+                                isPlacesApiConfigured = viewModel.isPlacesApiConfigured,
+                                onRemoveWishlist = { viewModel.removeWishlistItem(it) },
+                                onRemoveComparison = { viewModel.removeComparison(it) },
+                                onDeleteSearch = { viewModel.deleteSearchEntry(it) },
+                                onMarkNotificationRead = { viewModel.markNotificationRead(it) },
+                                onMarkAllRead = { viewModel.markAllNotificationsRead(it) },
+                                onChangeTheme = { mode ->
+                                    scope.launch { prefsManager.setThemeMode(mode) }
+                                    viewModel.syncPreferencesToProfile(prefs.preferredCurrency, mode.name, prefs.notificationsEnabled, 25.0, 100.0)
+                                },
+                                onChangeColorPalette = { palette ->
+                                    scope.launch { prefsManager.setColorPalette(palette) }
+                                },
+                                onChangeCurrency = { curr ->
+                                    scope.launch { prefsManager.setCurrency(curr) }
+                                    viewModel.syncPreferencesToProfile(curr, prefs.themeMode.name, prefs.notificationsEnabled, 25.0, 100.0)
+                                },
+                                onChangeNotifications = { enabled ->
+                                    scope.launch { prefsManager.setNotificationsEnabled(enabled) }
+                                    viewModel.syncPreferencesToProfile(prefs.preferredCurrency, prefs.themeMode.name, enabled, 25.0, 100.0)
+                                },
+                                onChangeRememberSession = { keep ->
+                                    scope.launch { prefsManager.setRememberSession(keep) }
+                                },
+                                onSignOut = {
+                                    performSignOut(credentialManager, scope)
+                                },
+                                modifier = contentModifier
+                            )
+                        }
                     }
                 }
             }

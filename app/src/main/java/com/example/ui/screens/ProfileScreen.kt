@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +34,9 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,10 +50,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.core.ColorPalette
 import com.example.core.ThemeMode
 import com.example.data.AnalyticsEvent
 import com.example.data.AppNotification
@@ -69,9 +76,11 @@ import com.example.data.ComparisonItem
 import com.example.data.SearchHistoryEntry
 import com.example.data.WishlistItem
 import com.example.ui.components.EmptyStatePanel
+import com.example.ui.components.RichGradientButton
 import com.example.ui.components.StatusBanner
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.BotanicalSage
+import com.example.ui.theme.palettePreviewSwatches
 
 private val CURRENCIES = listOf("USD", "EUR", "GBP", "INR", "CAD", "AUD")
 
@@ -81,8 +90,10 @@ fun ProfileScreen(
     email: String?,
     photoUrl: String?,
     themeMode: ThemeMode,
+    colorPalette: ColorPalette,
     currency: String,
     notificationsEnabled: Boolean,
+    rememberSession: Boolean,
     initialTab: Int,
     wishlist: List<WishlistItem>,
     comparisons: List<ComparisonItem>,
@@ -97,19 +108,41 @@ fun ProfileScreen(
     onMarkNotificationRead: (String) -> Unit,
     onMarkAllRead: (List<String>) -> Unit,
     onChangeTheme: (ThemeMode) -> Unit,
+    onChangeColorPalette: (ColorPalette) -> Unit,
     onChangeCurrency: (String) -> Unit,
     onChangeNotifications: (Boolean) -> Unit,
+    onChangeRememberSession: (Boolean) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var activeTab by remember { mutableIntStateOf(initialTab) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialTab) {
         activeTab = initialTab
     }
 
     val unreadIds = remember(notifications) { notifications.filter { !it.read }.map { it.id } }
+
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            title = { Text("Sign out of GIFTY?") },
+            text = { Text("Your wishlist, gift boxes, reminders, and group gifts remain safely synced to your Google account.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutDialog = false
+                        onSignOut()
+                    }
+                ) { Text("Sign Out") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Profile Header Card
@@ -153,7 +186,7 @@ fun ProfileScreen(
                     }
                 }
                 IconButton(
-                    onClick = onSignOut,
+                    onClick = { showSignOutDialog = true },
                     modifier = Modifier.testTag("sign_out_button")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out", tint = MaterialTheme.colorScheme.primary)
@@ -182,7 +215,7 @@ fun ProfileScreen(
                         EmptyStatePanel(
                             icon = Icons.Outlined.FavoriteBorder,
                             title = "Your wishlist is empty",
-                            subtitle = "Save thoughtful ideas from Discover to compare and buy anytime."
+                            subtitle = "Save thoughtful ideas from Discover to compare, pack into boxes, and buy anytime."
                         )
                     }
                 } else {
@@ -419,9 +452,72 @@ fun ProfileScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // 5 Color Palette Picker
                 item {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Outlined.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Color Combination", style = MaterialTheme.typography.titleMedium)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                ColorPalette.entries.forEach { palette ->
+                                    val (c1, c2) = palettePreviewSwatches(palette)
+                                    val selected = colorPalette == palette
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(
+                                            width = if (selected) 2.dp else 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                        ),
+                                        modifier = Modifier
+                                            .width(126.dp)
+                                            .clickable { onChangeColorPalette(palette) }
+                                            .testTag("palette_${palette.name.lowercase()}")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalAlignment = Alignment.Start
+                                        ) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Box(Modifier.size(22.dp).clip(CircleShape).background(c1).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                                                Box(Modifier.size(22.dp).clip(CircleShape).background(c2).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                                            }
+                                            Text(
+                                                palette.displayName,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                palette.description,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
@@ -430,7 +526,7 @@ fun ProfileScreen(
                                 Icon(Icons.Outlined.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Text("Appearance & Preferences", style = MaterialTheme.typography.titleMedium)
                             }
-                            Text("Theme", style = MaterialTheme.typography.labelLarge)
+                            Text("Brightness Mode", style = MaterialTheme.typography.labelLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ThemeMode.entries.forEach { mode ->
                                     FilterChip(
@@ -458,7 +554,18 @@ fun ProfileScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Remember my sign-in", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Auto-restore your session when launching GIFTY", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(checked = rememberSession, onCheckedChange = onChangeRememberSession)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text("Reminder notifications", style = MaterialTheme.typography.bodyMedium)
                                     Text("Local alerts for birthdays & events", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -470,19 +577,19 @@ fun ProfileScreen(
 
                 item {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Connected Services & API Status", style = MaterialTheme.typography.titleMedium)
-                            IntegrationStatusRow("Firebase AI Logic (Gemini)", true, "Active via App Check (no key needed)")
+                            IntegrationStatusRow("Firebase AI Logic (Gemini)", true, "Active via App Check")
                             IntegrationStatusRow("Cloud Firestore & Google Auth", true, "Active (zero-trust isolated)")
-                            IntegrationStatusRow("OpenStreetMap Nearby Stores", true, "Active (no key required)")
+                            IntegrationStatusRow("OpenStreetMap Nearby Stores", true, "Active (3 mirrors + fallback)")
                             IntegrationStatusRow(
                                 "Live Shopping Prices (SerpAPI)",
                                 isProductApiConfigured,
-                                if (isProductApiConfigured) "Active" else "Set PRODUCT_SEARCH_API_KEY in Secrets"
+                                if (isProductApiConfigured) "Active" else "Optional: PRODUCT_SEARCH_API_KEY"
                             )
                             IntegrationStatusRow(
                                 "Google Places Enrichment",
@@ -501,10 +608,9 @@ fun ProfileScreen(
                 }
 
                 item {
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    RichGradientButton(
+                        onClick = { showSignOutDialog = true },
+                        modifier = Modifier.fillMaxWidth().testTag("settings_sign_out_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))

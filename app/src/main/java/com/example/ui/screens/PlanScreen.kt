@@ -69,6 +69,7 @@ import com.example.data.RecipientProfile
 import com.example.data.formatMoney
 import com.example.notifications.ReminderNotificationHelper
 import com.example.ui.components.EmptyStatePanel
+import com.example.ui.components.ProcessStepHeader
 import com.example.ui.components.shareText
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -121,9 +122,13 @@ fun PlanScreen(
     val dateFormatter = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Gifting Plan", style = MaterialTheme.typography.headlineMedium)
             Text("Reminders, shared group gifts & recipient profiles.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ProcessStepHeader(
+                steps = listOf("Remind", "Group Gift", "People"),
+                activeStep = activeTab
+            )
         }
 
         PrimaryTabRow(selectedTabIndex = activeTab) {

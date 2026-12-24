@@ -79,6 +79,7 @@ import com.example.data.formatMoney
 import com.example.ui.components.EmptyStatePanel
 import com.example.ui.components.GiftCandidateCard
 import com.example.ui.components.GiftyWordmark
+import com.example.ui.components.ProcessStepHeader
 import com.example.ui.components.StatusBanner
 
 private val OCCASIONS = listOf("Birthday", "Anniversary", "Wedding", "Housewarming", "Thank You", "Graduation", "Holiday")
@@ -185,6 +186,18 @@ fun DiscoverScreen(
                     }
                 }
             }
+        }
+
+        item {
+            val step = when {
+                wishlist.isNotEmpty() || comparisons.isNotEmpty() -> 2
+                discoveryState is UiState.Success -> 1
+                else -> 0
+            }
+            ProcessStepHeader(
+                steps = listOf("Describe", "Compare", "Buy"),
+                activeStep = step
+            )
         }
 
         // Hero Banner
@@ -378,13 +391,15 @@ fun DiscoverScreen(
 
                     AnimatedVisibility(visible = showBudgetFilters) {
                         Column(modifier = Modifier.fillMaxWidth()) {
+                            val minBudget = budgetRange.start.toInt().toDouble()
+                            val maxBudget = budgetRange.endInclusive.toInt().toDouble()
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text("Budget Range", style = MaterialTheme.typography.labelMedium)
                                 Text(
-                                    "${formatMoney(budgetRange.start.toDouble(), currency)} – ${formatMoney(budgetRange.endInclusive.toDouble(), currency)}",
+                                    "${formatMoney(minBudget, currency)} – ${formatMoney(maxBudget, currency)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold
@@ -392,20 +407,24 @@ fun DiscoverScreen(
                             }
                             RangeSlider(
                                 value = budgetRange,
-                                onValueChange = { budgetRange = it },
+                                onValueChange = {
+                                    budgetRange = it.start.toInt().toFloat()..it.endInclusive.toInt().toFloat()
+                                },
                                 valueRange = 10f..500f
                             )
                         }
                     }
 
+                    val minBudget = budgetRange.start.toInt().toDouble()
+                    val maxBudget = budgetRange.endInclusive.toInt().toDouble()
                     Button(
                         onClick = {
                             onSearch(
                                 query,
                                 selectedOccasion,
                                 selectedRecipient,
-                                budgetRange.start.toDouble(),
-                                budgetRange.endInclusive.toDouble(),
+                                minBudget,
+                                maxBudget,
                                 lastMinute,
                                 SearchMode.TEXT
                             )
@@ -428,18 +447,18 @@ fun DiscoverScreen(
                         } else {
                             Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Discover Gifts (${formatMoney(budgetRange.start.toDouble(), currency)}–${formatMoney(budgetRange.endInclusive.toDouble(), currency)})")
+                            Text("Discover Gifts (${formatMoney(minBudget, currency)}–${formatMoney(maxBudget, currency)})")
                         }
                     }
                 }
             }
         }
 
-        // Honest API status notice
+        // Honest pricing source notice
         if (!isProductApiConfigured) {
             item {
                 StatusBanner(
-                    message = "Live retailer price API (PRODUCT_SEARCH_API_KEY) is optional and currently unset. AI ideas include estimated prices & live retailer search links.",
+                    message = "AI-curated ideas include estimated prices and live retailer search links. Tap any gift to check current merchant pricing.",
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )

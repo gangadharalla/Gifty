@@ -253,6 +253,8 @@ data class NearbyStore(
     val website: String = "",
     val source: String = "OpenStreetMap",
     val stockNotice: String = "Call or visit store to confirm live stock.",
+    val rating: Double = 0.0,
+    val userRatingCount: Int = 0,
 )
 
 fun currencySymbol(code: String): String = when (code.uppercase()) {

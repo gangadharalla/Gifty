@@ -80,6 +80,7 @@ import com.example.data.GeoPoint
 import com.example.data.NearbyStore
 import com.example.data.UiState
 import com.example.ui.components.EmptyStatePanel
+import com.example.ui.components.ProcessStepHeader
 import com.example.ui.components.StatusBanner
 import com.example.ui.components.openExternalUrl
 import com.google.android.gms.location.LocationServices
@@ -159,12 +160,24 @@ fun StoresScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Nearby Gift Shops", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
                 Text(
-                    "Real physical boutiques, florists, bookshops & gift stores via OpenStreetMap.",
+                    if (isPlacesApiConfigured)
+                        "Real physical boutiques, florists, bookshops & gift stores via Google Places."
+                    else
+                        "Real physical boutiques, florists, bookshops & gift stores via OpenStreetMap.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val step = when {
+                    selectedStore != null -> 2
+                    filteredStores.isNotEmpty() -> 1
+                    else -> 0
+                }
+                ProcessStepHeader(
+                    steps = listOf("Locate", "Browse", "Go"),
+                    activeStep = step
                 )
             }
         }
@@ -268,8 +281,7 @@ fun StoresScreen(
         // Honest stock confirmation notice
         item {
             StatusBanner(
-                message = "Live in-store stock is unavailable from public map data. Call or visit the shop to confirm item availability." +
-                    if (!isPlacesApiConfigured) " (Optional: set GOOGLE_PLACES_API_KEY in Secrets for ratings & photos.)" else ""
+                message = "Live in-store stock isn't available from public map data. Call or visit the shop to confirm item availability."
             )
         }
 
@@ -537,7 +549,16 @@ private fun StoreCard(
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(store.category.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(store.category.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                        if (store.rating > 0.0) {
+                            Text(
+                                "★ ${"%.1f".format(store.rating)}" + if (store.userRatingCount > 0) " (${store.userRatingCount})" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     Text(store.name, style = MaterialTheme.typography.titleMedium)
                     Text(store.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
